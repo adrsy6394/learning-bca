@@ -1,12 +1,16 @@
 // src/components/auth/LoginForm.jsx
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { Link, useNavigate } from "react-router-dom";
 import { FcGoogle } from "react-icons/fc";
 import { useGoogleLogin } from "@react-oauth/google";
+import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
+
+const API_URL = import.meta.env.VITE_MAIN_URL || "http://localhost:5000";
 
 const LoginForm = () => {
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, signInWithGoogle, oauthError, setOauthError } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -16,6 +20,14 @@ const LoginForm = () => {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (oauthError) {
+      setError(oauthError);
+      setLoading(false);
+      setOauthError(null);
+    }
+  }, [oauthError, setOauthError]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -73,6 +85,26 @@ const LoginForm = () => {
       setError("Google login was cancelled or failed.");
     },
   });
+
+  const onGoogleButtonClick = async () => {
+    setError(null);
+    if (Capacitor.isNativePlatform()) {
+      try {
+        setLoading(true);
+        await Browser.open({
+          url: `${API_URL}/api/v2/auth/google/mobile`,
+        });
+      } catch (err) {
+        console.error("Native Google browser error:", err);
+        setError("Could not open Google login browser.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    handleGoogleLogin();
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#fdf7e9] p-4 font-sans text-[#0b2b24] relative overflow-hidden">
@@ -145,7 +177,7 @@ const LoginForm = () => {
 
         <button
           type="button"
-          onClick={handleGoogleLogin}
+          onClick={onGoogleButtonClick}
           className="flex items-center justify-center w-full bg-[#fdf7e9]/50 border border-[#0b2b24]/5 text-[#0b2b24] py-5 rounded-full font-black text-[10px] uppercase tracking-widest transition-all hover:bg-white hover:border-[#d1e8c4] hover:shadow-xl active:scale-[0.98]"
         >
           <FcGoogle className="mr-3 text-xl" />

@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.1.1",
     "@monaco-editor/react": "^4.7.0",
     "@react-oauth/google": "^0.13.5",

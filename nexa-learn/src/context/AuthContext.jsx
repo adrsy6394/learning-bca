@@ -7,6 +7,9 @@ import React, {
   useCallback,
 } from "react";
 import axios from "axios";
+import { Capacitor } from "@capacitor/core";
+import { App as CapacitorApp } from "@capacitor/app";
+import { Browser } from "@capacitor/browser";
 
 export const AuthContext = createContext();
 
@@ -15,31 +18,83 @@ const API_URL = import.meta.env.VITE_MAIN_URL || "http://localhost:5000";
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [oauthError, setOauthError] = useState(null);
+
+  const completeTokenLogin = useCallback(async (token) => {
+    if (!token) return { success: false, error: "Missing auth token" };
+    try {
+      const { data } = await axios.get(`${API_URL}/api/v2/auth/profile`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      localStorage.setItem("token", token);
+      setOauthError(null);
+      setUser({ ...data, token });
+      return { success: true };
+    } catch (error) {
+      localStorage.removeItem("token");
+      setUser(null);
+      return {
+        success: false,
+        error: error.response?.data?.message || "Google login failed",
+      };
+    }
+  }, []);
 
   /* ================= RESTORE SESSION ================= */
   useEffect(() => {
     const restoreSession = async () => {
       const token = localStorage.getItem("token");
       if (token) {
-        try {
-          const config = {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          };
-          const { data } = await axios.get(`${API_URL}/api/v2/auth/profile`, config);
-          setUser({ ...data, token });
-        } catch (error) {
-          console.error("Session restoration failed:", error);
-          localStorage.removeItem("token");
-          setUser(null);
-        }
+        await completeTokenLogin(token);
       }
       setAuthReady(true);
     };
 
     restoreSession();
-  }, []);
+  }, [completeTokenLogin]);
+
+  /* ================= CAPACITOR DEEP LINK GOOGLE AUTH ================= */
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let listenerHandle = null;
+    CapacitorApp.addListener("appUrlOpen", async ({ url }) => {
+      if (!url || !url.startsWith("app.nexalearn.bca://google-auth")) return;
+
+      try {
+        await Browser.close();
+      } catch {
+        // Browser may already be closed by the user
+      }
+
+      try {
+        const parsed = new URL(url);
+        const token = parsed.searchParams.get("token");
+        const err = parsed.searchParams.get("error");
+
+        if (token) {
+          const result = await completeTokenLogin(token);
+          if (!result.success) {
+            setOauthError(result.error || "Google login failed");
+          }
+        } else {
+          setOauthError(
+            err === "cancelled"
+              ? "Google login was cancelled."
+              : "Google login failed. Please try again."
+          );
+        }
+      } catch {
+        setOauthError("Failed to process Google login response.");
+      }
+    }).then((handle) => {
+      listenerHandle = handle;
+    });
+
+    return () => {
+      listenerHandle?.remove();
+    };
+  }, [completeTokenLogin]);
 
   /* ================= EMAIL LOGIN ================= */
   const signIn = useCallback(async ({ email, password }) => {
@@ -147,6 +202,8 @@ export const AuthProvider = ({ children }) => {
       value={{
         user,
         authReady,
+        oauthError,
+        setOauthError,
         signIn,
         signInWithGoogle,
         signUp,
