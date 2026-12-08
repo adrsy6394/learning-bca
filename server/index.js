@@ -47,6 +47,10 @@ console.log(
   "OPENROUTER KEY 👉",
   process.env.OPENROUTER_API_KEY ? "LOADED ✅" : "NOT LOADED ❌",
 );
+console.log(
+  "GEMINI KEY 👉",
+  process.env.GEMINI_API_KEY ? "LOADED ✅" : "NOT LOADED ❌",
+);
 
 // 2. ✅ Other Middlewares
 app.use(compression());
@@ -56,12 +60,14 @@ app.use(cookieParser());
 
 // ✅ Health Check Route (Better for debugging)
 app.get("/", (req, res) => {
+  const providers = [];
+  if (process.env.GEMINI_API_KEY) providers.push("Gemini Connected");
+  if (process.env.OPENROUTER_API_KEY) providers.push("OpenRouter Connected");
+
   res.status(200).json({
     success: true,
     message: "Backend is running 🚀",
-    provider: process.env.OPENROUTER_API_KEY
-      ? "OpenRouter Connected"
-      : "No AI Provider Configured",
+    provider: providers.length > 0 ? providers.join(" & ") : "No AI Provider Configured",
   });
 });
 

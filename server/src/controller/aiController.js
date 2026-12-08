@@ -1,5 +1,5 @@
 import User from "../models/User.js";
-import axios from "axios";
+import aiService from "../services/aiService.js";
 
 // @desc    Analyze custom performance based on user-provided marks
 // @route   POST /api/v2/ai/analyze-custom
@@ -31,8 +31,7 @@ export const analyzeCustomPerformance = async (req, res) => {
         "weaknesses": ["Subject 1", "Subject 2"],
         "analysis": "Brief analysis",
         "studyPlan": [
-          {"day": "Day 1", "task": "Task description"},
-          ...
+          {"day": "Day 1", "task": "Task description"}
         ],
         "resources": [
           {"subject": "Subject Name", "youtube": "link", "google": "link"}
@@ -40,26 +39,16 @@ export const analyzeCustomPerformance = async (req, res) => {
       }
     `;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 1000,
-      }),
+    const result = await aiService.generateJSON({ prompt, maxTokens: 1500 });
+    res.status(200).json({
+      success: true,
+      weaknesses: result.weaknesses || [],
+      analysis: result.analysis || "",
+      studyPlan: result.studyPlan || [],
+      resources: result.resources || [],
     });
-
-    const data = await response.json();
-    let content = data.choices[0].message.content;
-    content = content.replace(/```json|```/g, "").trim();
-    
-    const result = JSON.parse(content);
-    res.status(200).json({ success: true, ...result });
   } catch (error) {
+    console.error("Analyze Custom Performance Error:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -73,9 +62,9 @@ export const analyzePerformance = async (req, res) => {
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
 
     const progress = user.progress || {};
-    
-    if (!process.env.OPENROUTER_API_KEY) {
-      return res.status(500).json({ success: false, message: "OpenRouter API Key missing" });
+
+    if (!process.env.GEMINI_API_KEY && !process.env.OPENROUTER_API_KEY) {
+      return res.status(500).json({ success: false, message: "AI API Key missing" });
     }
 
     const prompt = `
@@ -103,30 +92,13 @@ export const analyzePerformance = async (req, res) => {
       }
     `;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-        max_tokens: 1000,
-      }),
-    });
-
-    const data = await response.json();
-    let content = data.choices[0].message.content;
-    content = content.replace(/```json|```/g, "").trim();
-    
-    const result = JSON.parse(content);
-    user.weaknesses = result.weaknesses;
+    const result = await aiService.generateJSON({ prompt, maxTokens: 1500 });
+    user.weaknesses = result.weaknesses || [];
     await user.save();
 
     res.status(200).json({ success: true, ...result });
   } catch (error) {
+    console.error("Analyze Performance Error:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -138,45 +110,35 @@ export const generateStudyPlan = async (req, res) => {
   try {
     const { dailyHours } = req.body;
     const user = await User.findById(req.user._id);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+
+    const weaknessesText = Array.isArray(user.weaknesses) && user.weaknesses.length > 0
+      ? user.weaknesses.join(", ")
+      : "Core BCA subjects";
 
     const prompt = `
       Create a 7-day study plan for a BCA student.
-      Daily study limit: ${dailyHours} hours.
-      Weak subjects to focus on: ${user.weaknesses.join(", ")}.
+      Daily study limit: ${dailyHours || 2} hours.
+      Weak subjects to focus on: ${weaknessesText}.
       
-      IMPORTANT: Return ONLY a valid JSON array of objects. Do not include any preamble.
+      IMPORTANT: Return ONLY a valid JSON object with a "plan" array. Do not include any preamble.
       
       Structure:
-      [
-        {"day": "Monday", "tasks": ["Task 1", "Task 2"], "focus": "Subject Name"},
-        ...
-      ]
+      {
+        "plan": [
+          {"day": "Monday", "tasks": ["Task 1", "Task 2"], "focus": "Subject Name"}
+        ]
+      }
     `;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-        max_tokens: 1000,
-      }),
-    });
-
-    const data = await response.json();
-    let content = data.choices[0].message.content;
-    content = content.replace(/```json|```/g, "").trim();
-    
-    const plan = JSON.parse(content);
+    const parsed = await aiService.generateJSON({ prompt, maxTokens: 1500 });
+    const plan = Array.isArray(parsed) ? parsed : (parsed.plan || parsed.studyPlan || []);
     user.studyPlan = plan;
     await user.save();
 
     res.status(200).json({ success: true, plan });
   } catch (error) {
+    console.error("Generate Study Plan Error:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -203,25 +165,12 @@ export const generateFlashcardAnswer = async (req, res) => {
       4. Use Markdown formatting.
     `;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 200,
-      }),
-    });
-
-    const data = await response.json();
-    const answer = data.choices[0].message.content;
+    const answer = await aiService.generateText({ prompt, maxTokens: 500 });
 
     res.status(200).json({ success: true, answer });
   } catch (error) {
-    res.status(500).json({ success: false, message: "Failed to generate answer" });
+    console.error("Flashcard Answer Error:", error);
+    res.status(500).json({ success: false, message: error.message || "Failed to generate answer" });
   }
 };
 
@@ -231,7 +180,7 @@ export const generateFlashcardAnswer = async (req, res) => {
 export const executeCode = async (req, res) => {
   try {
     const { languageId, code } = req.body;
-    
+
     // Using Judge0 Public Instance (One-shot execution)
     const response = await fetch("https://ce.judge0.com/submissions?wait=true", {
       method: "POST",
@@ -259,7 +208,7 @@ export const executeCode = async (req, res) => {
         stdout: data.stdout || "",
         stderr: (data.stderr || "") + (data.compile_output || ""),
         output: data.stdout || data.stderr || data.compile_output || "Program executed successfully.",
-      }
+      },
     };
 
     res.status(200).json(result);
@@ -269,7 +218,7 @@ export const executeCode = async (req, res) => {
   }
 };
 
-// @desc    Explain code and find bugs via Gemini
+// @desc    Explain code and find bugs via AI
 // @route   POST /api/v2/ai/explain-code
 // @access  Private
 export const explainCode = async (req, res) => {
@@ -292,24 +241,11 @@ export const explainCode = async (req, res) => {
       Format: Use clean Markdown with headings and bullet points. Keep it professional.
     `;
 
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.OPENROUTER_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [{ role: "user", content: prompt }],
-        max_tokens: 1000,
-      }),
-    });
-
-    const data = await response.json();
-    const explanation = data.choices[0].message.content;
+    const explanation = await aiService.generateText({ prompt, maxTokens: 1200 });
 
     res.status(200).json({ success: true, explanation });
   } catch (error) {
-    res.status(500).json({ success: false, message: "Failed to connect to AI Tutor." });
+    console.error("Explain Code Error:", error);
+    res.status(500).json({ success: false, message: error.message || "Failed to connect to AI Tutor." });
   }
 };

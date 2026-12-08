@@ -10,7 +10,8 @@ const ProgressPage = () => {
   React.useEffect(() => {
     const fetchSyllabus = async () => {
       try {
-        const response = await fetch(`${import.meta.env.VITE_MAIN_URL}/api/v2/syllabus`);
+        const API_URL = import.meta.env.VITE_MAIN_URL || "http://localhost:5000";
+        const response = await fetch(`${API_URL}/api/v2/syllabus`);
         const data = await response.json();
         setBcaSyllabus(data);
       } catch (error) {

@@ -28,7 +28,8 @@
 
 // fetching explanation from your backend (SAFE)
 export async function fetchExplanation({ subject, topic, language }) {
-  const response = await fetch("http://localhost:5000/api/explain", {
+  const API_URL = import.meta.env.VITE_MAIN_URL || "http://localhost:5000";
+  const response = await fetch(`${API_URL}/api/v2/chatbot/explain`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -38,7 +39,7 @@ export async function fetchExplanation({ subject, topic, language }) {
 
   if (!response.ok) {
     const error = await response.json();
-    throw new Error(error.error || "Failed to fetch explanation");
+    throw new Error(error.message || error.error || "Failed to fetch explanation");
   }
 
   const data = await response.json();

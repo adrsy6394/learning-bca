@@ -46,7 +46,7 @@ const PerformanceAnalyzer = () => {
         setResult(data);
       }
     } catch (err) {
-      setError("Failed to analyze performance. Please try again.");
+      setError(err.response?.data?.message || "Failed to analyze performance. Please try again.");
     } finally {
       setLoading(false);
     }

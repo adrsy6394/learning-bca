@@ -48,8 +48,9 @@ const LearningPage = () => {
       setLoading(true);
       setExplanation("");
 
+      const API_URL = import.meta.env.VITE_MAIN_URL || "http://localhost:5000";
       const response = await fetch(
-        `${import.meta.env.VITE_MAIN_URL}/api/v2/chatbot/explain`,
+        `${API_URL}/api/v2/chatbot/explain`,
         {
           method: "POST",
           headers: {
@@ -65,11 +66,11 @@ const LearningPage = () => {
 
       const data = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || !data.explanation) {
         throw new Error(data.message || "Failed to generate explanation");
       }
 
-      setExplanation(data.explanation || data.reply || "No explanation generated");
+      setExplanation(data.explanation || data.reply);
     } catch (error) {
       console.error("Frontend Error 👉", error);
       setExplanation("⚠️ Failed to generate explanation. Please try again.");

@@ -18,8 +18,9 @@ export const FlashcardMode = ({ cards = [], setCards, semester, subject, unit })
       setCards((prev) => prev.map((c, i) => i === index ? { ...c, loading: true } : c));
       
       try {
+        const API_URL = import.meta.env.VITE_MAIN_URL || "http://localhost:5000";
         const token = localStorage.getItem('token') || '';
-        const response = await fetch(`${import.meta.env.VITE_MAIN_URL}/api/v2/ai/flashcard-answer`, {
+        const response = await fetch(`${API_URL}/api/v2/ai/flashcard-answer`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -34,10 +35,10 @@ export const FlashcardMode = ({ cards = [], setCards, semester, subject, unit })
         
         const data = await response.json();
         
-        if (data.success) {
+        if (response.ok && data.success && data.answer) {
           setCards((prev) => prev.map((c, i) => i === index ? { ...c, answer: data.answer, loading: false } : c));
         } else {
-          setCards((prev) => prev.map((c, i) => i === index ? { ...c, answer: "Failed to generate answer. Please try again.", loading: false } : c));
+          setCards((prev) => prev.map((c, i) => i === index ? { ...c, answer: data.message || "Failed to generate answer. Please try again.", loading: false } : c));
         }
       } catch (err) {
         setCards((prev) => prev.map((c, i) => i === index ? { ...c, answer: "Error generating answer. Check your connection.", loading: false } : c));

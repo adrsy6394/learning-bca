@@ -77,7 +77,7 @@ const NexaCodeIDE = () => {
       });
       setAiExplanation(data.explanation);
     } catch (err) {
-      setAiExplanation("Sorry, I couldn't connect to the AI Tutor. Please try again later.");
+      setAiExplanation(err.response?.data?.message || "Sorry, I couldn't connect to the AI Tutor. Please try again later.");
     } finally {
       setAiLoading(false);
     }

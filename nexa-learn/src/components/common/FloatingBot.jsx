@@ -31,19 +31,24 @@ const FloatingBot = () => {
     setInput("");
     setLoading(true);
 
+    if (!user?.token) {
+      setMessages(prev => [...prev, { role: "assistant", content: "Please log in first to use Nexa AI Assistant." }]);
+      setLoading(false);
+      return;
+    }
+
     try {
-      const config = user?.token 
-        ? { headers: { Authorization: `Bearer ${user.token}` } } 
-        : {};
+      const config = { headers: { Authorization: `Bearer ${user.token}` } };
 
       const { data } = await axios.post(`${API_URL}/api/v2/chatbot/query`, {
         message: userMsg
       }, config);
 
-      setMessages(prev => [...prev, { role: "assistant", content: data.reply }]);
+      setMessages(prev => [...prev, { role: "assistant", content: data.reply || "No response received." }]);
     } catch (error) {
       console.error("Chat Error:", error);
-      setMessages(prev => [...prev, { role: "assistant", content: "Sorry, I'm having trouble connecting right now." }]);
+      const errMsg = error.response?.data?.message || "Sorry, I'm having trouble connecting right now.";
+      setMessages(prev => [...prev, { role: "assistant", content: errMsg }]);
     } finally {
       setLoading(false);
     }
