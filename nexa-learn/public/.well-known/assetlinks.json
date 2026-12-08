@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.learning_bca_gbwg.twa",
+      "sha256_cert_fingerprints": [
+        "6A:25:D1:22:72:8F:84:0C:BE:9A:02:8D:23:31:BF:B4:77:EF:22:3F:88:F5:F0:80:92:BE:39:EB:29:00:AE:A4"
+      ]
+    }
+  }
+]
