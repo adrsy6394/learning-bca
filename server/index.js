@@ -23,7 +23,10 @@ const allowedOrigins = [
   "https://learning-bca-gbwg.vercel.app",
   "https://learning-bca.vercel.app",
   "http://localhost:5173",
-  "http://localhost:3000"
+  "http://localhost:3000",
+  "https://localhost",
+  "http://localhost",
+  "capacitor://localhost"
 ];
 
 app.use(cors({
